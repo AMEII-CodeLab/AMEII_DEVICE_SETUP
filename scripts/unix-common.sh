@@ -1,7 +1,7 @@
 # Shared by the macOS and Linux entry points.
 campus_dns=172.25.56.83
 probe=dns-probe-7f39a.ameii.com
-issuer=https://auth.ameii.com/realms/medibridge
+issuer=https://auth.ameii.com/realms/ameii_user
 cert_file="$script_dir/../certs/ameii-root.crt"
 cert_hash=2760197f428c5c06af2b0ce8690cbcb693f406acc3317f4e3c049136f0014ee1
 cert_fingerprint=DE15B30C5633A4993C80B2257BDA34719DE5B3E45966910940E35A0ECB1D81C8
@@ -63,24 +63,57 @@ assert_dns() {
 }
 
 check_access() {
-    local discovery
+    local discovery actual_issuer curl_command=curl
+    if [[ "$platform" == macos ]]; then curl_command=/usr/bin/curl; fi
     assert_dns direct
     assert_dns system
-    discovery=$(curl -fsS --noproxy '*' --connect-timeout 5 --max-time 12 "$issuer/.well-known/openid-configuration") || fail 'Keycloak HTTPS verification failed.'
-    printf '%s\n' "$discovery" | grep -E '"issuer"[[:space:]]*:[[:space:]]*"https://auth[.]ameii[.]com/realms/medibridge"' >/dev/null || fail 'Unexpected Keycloak OIDC issuer.'
+    if ! discovery=$("$curl_command" -q -fsS --noproxy '*' --connect-timeout 5 --max-time 12 "$issuer/.well-known/openid-configuration"); then
+        if [[ "$platform" == macos ]]; then
+            fail 'Keycloak HTTPS verification failed. Read the curl error above. A CA already in Keychain Access may still need to be trusted for SSL. See README.'
+        fi
+        fail 'Keycloak HTTPS verification failed.'
+    fi
+    actual_issuer=$(printf '%s\n' "$discovery" | sed -nE 's/.*"issuer"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p')
+    [[ "$actual_issuer" == "$issuer" ]] || fail 'Unexpected Keycloak OIDC issuer.'
     printf 'HTTPS OK: %s\n' "$issuer"
 }
 
-assert_linux_backend() {
-    local mode
-    require_commands busctl nmcli update-ca-certificates
-    mode=$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager/DnsManager org.freedesktop.NetworkManager.DnsManager Mode) || fail 'NetworkManager DNS mode is unavailable.'
-    [[ "$mode" == 's "dnsmasq"' ]] || fail 'Linux installation requires NetworkManager already running in dnsmasq mode. See README.'
+select_linux_backend() {
+    linux_backend=$1
+    dns_file=/etc/NetworkManager/dnsmasq.d/ameii-device-setup.conf
+    dns_marker="$state_dir/dns-created"
+    if [[ "$linux_backend" == resolvconf ]]; then
+        dns_file=/etc/dnsmasq.d/ameii-device-setup.conf
+        dns_marker="$state_dir/dns-resolvconf-created"
+    fi
+}
+
+detect_linux_backend() {
+    local mode first_server
+    require_commands systemctl
+    if [[ "$(readlink -f /etc/resolv.conf)" == /run/resolvconf/resolv.conf ]] &&
+        [[ -x /etc/resolvconf/update.d/dnsmasq ]] && systemctl is-active --quiet dnsmasq; then
+        first_server=$(awk '$1 == "nameserver" {print $2; exit}' /etc/resolv.conf)
+        if [[ "$first_server" == 127.0.0.1 ]]; then
+            select_linux_backend resolvconf
+            return
+        fi
+    fi
+    if command -v busctl >/dev/null 2>&1 && command -v nmcli >/dev/null 2>&1; then
+        mode=$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager/DnsManager org.freedesktop.NetworkManager.DnsManager Mode 2>/dev/null) || mode=''
+        if [[ "$mode" == 's "dnsmasq"' ]]; then
+            select_linux_backend networkmanager
+            return
+        fi
+    fi
+    fail 'Linux setup needs NetworkManager dnsmasq mode or a local dnsmasq already integrated with resolvconf. See README.'
 }
 
 reload_dns() {
     if [[ "$platform" == macos ]]; then
         dscacheutil -flushcache && killall -HUP mDNSResponder
+    elif [[ "$linux_backend" == resolvconf ]]; then
+        if systemctl is-active --quiet dnsmasq; then systemctl restart dnsmasq; fi
     else
         nmcli general reload dns-full
     fi
@@ -92,10 +125,15 @@ install_ca() {
     local existing
     if [[ "$platform" == macos ]]; then
         existing=$(mac_system_certificates) || fail 'Could not read the macOS System keychain.'
-        if [[ "$existing" == *"$cert_fingerprint"* ]]; then return 0; fi
+        if [[ "$existing" == *"$cert_fingerprint"* ]]; then
+            printf 'AMEII CA is present in the System keychain. HTTPS verification will check the trust settings.\n'
+            return 0
+        fi
         new_cert=1
         touch "$cert_marker"
-        security add-trusted-cert -d -r trustRoot -p ssl -k "$system_keychain" "$cert_file"
+        if ! security add-trusted-cert -d -r trustRoot -p ssl -k "$system_keychain" "$cert_file"; then
+            fail 'macOS could not set SSL trust. Complete administrator authorization in the local graphical session, or use Keychain Access as described in the README.'
+        fi
     elif [[ -e "$installed_cert" || -L "$installed_cert" ]]; then
         [[ -f "$installed_cert" && ! -L "$installed_cert" && "$(file_hash "$installed_cert")" == "$cert_hash" ]] || fail "Existing CA file conflicts: $installed_cert"
     elif openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt "$cert_file" >/dev/null 2>&1; then
@@ -162,11 +200,20 @@ main() {
     [[ $EUID -eq 0 ]] || fail "Run $action with sudo."
     require_commands openssl
     [[ "$(file_hash "$cert_file")" == "$cert_hash" ]] || fail 'Root CA file SHA-256 mismatch.'
-    if [[ "$platform" == linux ]]; then
-        if [[ "$action" == install ]]; then assert_linux_backend; else require_commands nmcli update-ca-certificates; fi
-    fi
     [[ ! -L "$state_dir" ]] || fail "Unexpected symbolic link: $state_dir"
+    if [[ "$platform" == linux ]]; then
+        require_commands update-ca-certificates
+        if [[ "$action" == install ]]; then detect_linux_backend; fi
+    fi
     if [[ "$action" == uninstall ]]; then
+        if [[ "$platform" == linux ]]; then
+            if [[ -f "$state_dir/dns-resolvconf-created" ]]; then
+                require_commands systemctl
+                select_linux_backend resolvconf
+                remove_dns
+            fi
+            select_linux_backend networkmanager
+        fi
         remove_dns
         remove_ca
         printf 'Managed AMEII settings removed. Existing or modified settings were preserved.\n'
