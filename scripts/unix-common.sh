@@ -188,22 +188,73 @@ rollback() {
     fi
 }
 
-main() {
-    local action=${1:-check}
+sync_hosts() (
+    local mode=$1 target=/etc/hosts input="$script_dir/../hosts" tmp
+    [[ -f "$target" && ! -L "$target" ]] || fail "Expected regular file: $target"
+    [[ "$mode" != uninstall ]] || input=/dev/null
+    if [[ "$mode" == check ]]; then
+        tmp=/dev/null
+    else
+        tmp=$(mktemp "${target}.ameii.XXXXXX")
+        trap 'rm -f "$tmp"' EXIT
+        cp -p "$target" "$tmp"
+    fi
+    LC_ALL=C awk -v mode="$mode" -v ip="$campus_dns" '
+        function abort(msg) { print msg > "/dev/stderr"; bad=1; exit 1 }
+        FILENAME == ARGV[1] {
+            sub(/\r$/, "")
+            if (NF != 2 || $1 != ip || $2 !~ /^([a-z0-9-]+\.)+ameii\.com$/)
+                abort("Invalid hosts entry: " $0)
+            if (!($2 in wanted)) names[++n]=$2
+            wanted[$2]=1
+            next
+        }
+        {
+            if ($0 == ip " " $2 " # AMEII Device Setup" && $2 ~ /^([a-z0-9-]+\.)+ameii\.com$/ &&
+                (mode == "uninstall" || !($2 in wanted))) {
+                if (mode == "check") abort("Stale hosts entry")
+                next
+            }
+            print
+            sub(/#.*/, "")
+            for (i=2; i<=NF; i++) {
+                name=tolower($i)
+                sub(/\.$/, "", name)
+                if (!(name in wanted)) continue
+                if ($1 != ip) abort("Conflicting hosts entry: " name)
+                seen[name]=1
+            }
+        }
+        END {
+            if (bad) exit 1
+            if (mode == "uninstall") exit 0
+            if (!n) abort("Empty hosts file")
+            for (i=1; i<=n; i++)
+                if (!(names[i] in seen)) {
+                    if (mode == "check") exit 1
+                    print ip " " names[i] " # AMEII Device Setup"
+                }
+        }
+    ' "$input" "$target" > "$tmp" || exit 1
+    if [[ "$mode" != check ]] && ! cmp -s "$target" "$tmp"; then mv -f "$tmp" "$target"; fi
+)
+
+apply_settings() {
+    local action=$1
     [[ $# -le 1 ]] || fail 'Usage: install | check | uninstall'
     configure_platform
     case "$action" in
         check) require_commands dig curl; check_access; return ;;
-        install|uninstall) ;;
+        install|uninstall|dns|cert|hosts) ;;
         *) fail 'Usage: install | check | uninstall' ;;
     esac
     [[ $EUID -eq 0 ]] || fail "Run $action with sudo."
-    require_commands openssl
-    [[ "$(file_hash "$cert_file")" == "$cert_hash" ]] || fail 'Root CA file SHA-256 mismatch.'
+    if [[ "$action" == hosts ]]; then sync_hosts install; return; fi
     [[ ! -L "$state_dir" ]] || fail "Unexpected symbolic link: $state_dir"
-    if [[ "$platform" == linux ]]; then
-        require_commands update-ca-certificates
-        if [[ "$action" == install ]]; then detect_linux_backend; fi
+    if [[ "$action" != dns ]]; then
+        require_commands openssl
+        [[ "$(file_hash "$cert_file")" == "$cert_hash" ]] || fail 'Root CA file SHA-256 mismatch.'
+        if [[ "$platform" == linux ]]; then require_commands update-ca-certificates; fi
     fi
     if [[ "$action" == uninstall ]]; then
         if [[ "$platform" == linux ]]; then
@@ -216,28 +267,115 @@ main() {
         fi
         remove_dns
         remove_ca
+        sync_hosts uninstall
         printf 'Managed AMEII settings removed. Existing or modified settings were preserved.\n'
         return
     fi
 
-    require_commands dig curl
-    if [[ -e "$dns_file" || -L "$dns_file" ]]; then
-        dns_matches || fail "Existing DNS file conflicts: $dns_file"
+    if [[ "$action" != cert ]]; then
+        require_commands dig
+        if [[ "$action" == install ]]; then require_commands curl; fi
+        if [[ "$platform" == linux ]]; then detect_linux_backend; fi
+        if [[ -e "$dns_file" || -L "$dns_file" ]]; then
+            dns_matches || fail "Existing DNS file conflicts: $dns_file"
+        fi
+        assert_dns direct
     fi
-    assert_dns direct
     install -d -m 0700 "$state_dir"
     new_dns=0
     new_cert=0
     trap rollback EXIT
-    install_ca
-    if [[ ! -e "$dns_file" ]]; then
+    if [[ "$action" != dns ]]; then install_ca; fi
+    if [[ "$action" != cert && ! -e "$dns_file" ]]; then
         if [[ ! -d "$(dirname -- "$dns_file")" ]]; then install -d "$(dirname -- "$dns_file")"; fi
         new_dns=1
         touch "$dns_marker"
         (umask 022; set -o noclobber; printf '%s\n' "$dns_config" > "$dns_file")
         reload_dns
     fi
-    check_access
+    case "$action" in
+        dns) assert_dns system ;;
+        install) check_access; sync_hosts install ;;
+    esac
     trap - EXIT
-    printf 'AMEII DNS and CA are ready.\n'
+}
+
+local_dns_ready() (
+    if [[ "$platform" == linux ]]; then detect_linux_backend; fi
+    dns_matches
+)
+
+local_ca_ready() {
+    if [[ "$platform" == macos ]]; then
+        [[ "$(mac_system_certificates)" == *"$cert_fingerprint"* ]]
+    else
+        [[ "$(file_hash "$cert_file")" == "$cert_hash" ]] &&
+            openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt "$cert_file" >/dev/null
+    fi
+}
+
+show_status() {
+    local selected=$1
+    status_ok=1
+    if local_dns_ready 2>/dev/null; then echo '  DNS    已配置'
+    else
+        echo '  DNS    未就绪，请检查分流规则和 DNS 服务'
+        if [[ "$selected" == install || "$selected" == dns ]]; then status_ok=0; fi
+    fi
+    if local_ca_ready 2>/dev/null; then
+        if [[ "$platform" == macos ]]; then echo '  证书   已在系统钥匙串，请用 check 确认 SSL 信任'
+        else echo '  证书   已验证本地证书链'; fi
+    else
+        echo '  证书   未能验证，请检查根证书及信任设置'
+        if [[ "$selected" == install || "$selected" == cert ]]; then status_ok=0; fi
+    fi
+    if sync_hosts check 2>/dev/null; then echo '  Hosts  映射正确'
+    else
+        echo '  Hosts  未就绪，请检查缺失或冲突的映射'
+        if [[ "$selected" == install || "$selected" == hosts ]]; then status_ok=0; fi
+    fi
+}
+
+main() {
+    local action=${1:-menu} choice result status_ok
+    configure_platform
+    [[ $# -le 1 ]] || fail 'Usage: install | check | uninstall'
+    case "$action" in
+        check|uninstall) apply_settings "$action"; return ;;
+        menu|install|dns|cert|hosts) ;;
+        *) fail 'Usage: install | check | uninstall | dns | cert | hosts' ;;
+    esac
+    echo '欢迎使用 AMEII 设备接入助手'
+    echo '本地配置检查'
+    show_status initial
+    while [[ "$action" == menu ]]; do
+        echo '1) 一键全部配置    2) 单项配置    3) 退出脚本'
+        printf '请选择 [1-3] > '
+        read -r choice || return 0
+        case "$choice" in
+            1) action=install ;;
+            2)
+                echo '1) DNS    2) 证书    3) Hosts    4) 返回'
+                printf '请选择 [1-4] > '
+                read -r choice || return 0
+                case "$choice" in
+                    1) action=dns ;; 2) action=cert ;; 3) action=hosts ;;
+                    4) continue ;; *) echo '输入无效，请重新选择。' ;;
+                esac ;;
+            3) echo '已退出，未修改配置。'; return 0 ;;
+            *) echo '输入无效，请重新选择。' ;;
+        esac
+    done
+    # Keep errexit and the rollback trap active inside the installer.
+    set +e
+    ( set -e; apply_settings "$action" )
+    result=$?
+    set -e
+    echo '本地配置复查'
+    show_status "$action"
+    if [[ $result -ne 0 || $status_ok -ne 1 ]]; then
+        fail '所选配置未完成，请根据上方提示处理后重试。'
+    fi
+    if [[ "$action" == install ]]; then echo '全部配置完成，DNS 和 HTTPS 验证通过。'
+    else echo '所选项目已通过复查。可运行 check 验证完整连接。'; fi
 }

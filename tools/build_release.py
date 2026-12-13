@@ -8,6 +8,7 @@ from zipfile import ZIP_STORED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parent.parent
 ASSET = ROOT / "dist" / "ameii-device-setup.zip"
 FILES = (
+    "hosts",
     "certs/ameii-root.crt",
     "scripts/linux.sh",
     "scripts/macos.sh",
