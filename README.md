@@ -10,9 +10,39 @@
 
 先连接校园网。安装需要管理员权限。macOS 和 Linux 需要 `dig`、`curl`、`openssl` 和 `unzip`。Ubuntu 可用 `sudo apt install dnsutils curl openssl unzip` 安装这些命令。若代理启用了 TUN 或 Fake-IP，请先确保它把 `ameii.com` 的 DNS 请求送往校园 DNS。
 
+## 交互式配置（仓库版）
+
+进入仓库根目录或新版解压目录，选择对应命令。无参数启动会先显示本地 DNS 分流、根证书和 Hosts 映射状态，选择退出不会写入配置。
+
+| 系统 | 启动菜单 |
+| --- | --- |
+| Windows 管理员 PowerShell | `.\scripts\windows.ps1` |
+| macOS | `sudo bash scripts/macos.sh` |
+| Linux | `sudo bash scripts/linux.sh` |
+
+1. **一键全部配置**会配置证书和 DNS，验证校园解析及 HTTPS 后同步 Hosts。
+2. **单项配置**可选择 DNS、证书或 Hosts，输入 4 返回主菜单。
+3. **退出脚本**会结束本次操作。
+
+每次配置后都会重新显示三项状态，单项配置只根据所选项目判断成功与否。macOS 本地检查只确认系统钥匙串中有对应指纹，SSL 信任请通过 `check` 验证。单独配置 Hosts 无需连接校园网。
+
+自动化调用可在命令后追加 `install`、`dns`、`cert` 或 `hosts` 跳过菜单。原有 `check` 和 `uninstall` 命令保持非交互。
+
+## 仓库版 hosts 配置
+
+仓库版在原有 DNS、证书和 HTTPS 检查通过后，读取仓库根目录的 `hosts`，将 `wiki.ameii.com` 和 `auth.ameii.com` 固定解析到 `172.25.56.83`。这些记录优先于 DNS。下方一行安装使用的 v0.1.1 尚未包含此功能。
+
+在仓库根目录或新版解压目录中，使用管理员 PowerShell 运行 `.\scripts\windows.ps1 install`，或在终端运行 `sudo bash scripts/macos.sh install`、`sudo bash scripts/linux.sh install`。
+
+每行填写 `172.25.56.83` 和一个小写的 `ameii.com` 子域名，以空格分隔。更新后重新运行安装命令即可同步。已有相同映射会保留，地址冲突时安装会报错。卸载仅删除带有 `# AMEII Device Setup` 标记且符合脚本格式的映射。
+
 ## 一行安装
 
-以下命令会下载 `v0.1.1` 的发布包，核对固定 SHA-256 后解包并启动安装。复制前请通过协会发布渠道核对发布地址和 SHA-256。校园网访问不到 GitHub 时，可在能访问 GitHub 的网络下载并校验发布包，再到校园网运行解包后的脚本。
+优先使用 GitHub。若 GitHub 连接超时或下载失败，请改用下方的 [Gitee 备用命令](#gitee-备用下载)。两种方式都指定 `v0.1.1`，直接执行全量安装，不含交互菜单和 Hosts 同步。若校验失败，请停止安装并核对版本。
+
+### GitHub 发布包
+
+以下命令会下载发布包，核对固定 SHA-256 后解包并启动安装。复制前请通过协会发布渠道核对发布地址和 SHA-256。
 
 **Windows 管理员 PowerShell**
 
@@ -28,6 +58,24 @@ Windows 安装命令的执行策略参数只作用于启动已校验脚本的子
 d=$(mktemp -d) && curl -fLsS --proto '=https' --proto-redir '=https' 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.1/ameii-device-setup.zip' -o "$d/setup.zip" && hash=$(openssl dgst -sha256 "$d/setup.zip" | awk '{print $NF}') && if [ "$hash" = '109132fab066ee2565933795f6ab7f4504c9b68fbd1d30302ff21067170c0e04' ]; then unzip -q "$d/setup.zip" -d "$d" && case "$(uname -s)" in Darwin) sudo /bin/bash "$d/scripts/macos.sh" install ;; Linux) sudo /bin/bash "$d/scripts/linux.sh" install ;; *) printf 'Unsupported operating system\n' >&2; false ;; esac; else printf 'AMEII release SHA-256 mismatch\n' >&2; false; fi
 ```
 
+### Gitee 备用下载
+
+需要已安装 Git，可用 `git --version` 检查。以下命令从 [Gitee 同步仓库](https://gitee.com/jerrycaocao/AMEII_DEVICE_SETUP) 下载源码，在临时目录中检出与 GitHub `v0.1.1` 对应的固定提交，再运行当前系统的安装脚本。无需下载 GitHub 发布包。
+
+**Windows 管理员 PowerShell**
+
+```powershell
+$ErrorActionPreference='Stop'; $d=Join-Path ([IO.Path]::GetTempPath()) ('ameii-setup-'+[guid]::NewGuid()); git clone --no-checkout https://gitee.com/jerrycaocao/AMEII_DEVICE_SETUP.git $d; if ($LASTEXITCODE -ne 0) { throw 'Gitee download failed' }; git -C $d checkout --detach bd4b2be411cc808d99572770948df6be8c405ff4; if ($LASTEXITCODE -ne 0) { throw 'Cannot check out AMEII v0.1.1 from Gitee' }; powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $d 'scripts\windows.ps1') install; if ($LASTEXITCODE -ne 0) { throw 'AMEII setup failed' }
+```
+
+**macOS 或 Linux 终端**
+
+```bash
+d=$(mktemp -d) && git clone --no-checkout https://gitee.com/jerrycaocao/AMEII_DEVICE_SETUP.git "$d" && git -C "$d" checkout --detach bd4b2be411cc808d99572770948df6be8c405ff4 && case "$(uname -s)" in Darwin) sudo /bin/bash "$d/scripts/macos.sh" install ;; Linux) sudo /bin/bash "$d/scripts/linux.sh" install ;; *) printf 'Unsupported operating system\n' >&2; false ;; esac
+```
+
+如果下载成功但无法检出指定提交，请等待镜像同步后重试。请勿跳过检出步骤直接执行默认分支的脚本。若两个下载源都不可用，可在其他网络下载并校验 GitHub 发布包，再回到校园网解压安装。
+
 ## 检查与撤销
 
 进入解包目录或本仓库根目录，选择对应脚本。`check` 不修改系统配置。`uninstall` 需要管理员权限，只清理脚本创建、且仍匹配预期的配置。Windows 的 DNS 规则是设备级的，移除会影响此电脑的其他用户。用户证书的安装与撤销应使用同一 Windows 账号。
@@ -40,7 +88,7 @@ d=$(mktemp -d) && curl -fLsS --proto '=https' --proto-redir '=https' 'https://gi
 
 检查会直查校园 DNS、检查系统解析结果，再通过系统信任链访问 Keycloak Discovery。`dns-probe-7f39a.ameii.com`、`auth.ameii.com` 和 `wiki.ameii.com` 都应返回 `172.25.56.83`，OIDC issuer 应为 `https://auth.ameii.com/realms/ameii_user`。有自定义证书存储的浏览器须另外验证 HTTPS。
 
-静态 DNS 规则会跨网络保留。离开校园网后，如果校园 DNS 不可达，公网的 `ameii.com` 子域也可能解析失败。可以先执行 `uninstall`，回到校园网再执行 `install`。脚本保留原有 `hosts` 文件。已有手工条目的成员可在验证后自行清理。
+静态 DNS 规则会跨网络保留。离开校园网后，如果校园 DNS 不可达，公网的 `ameii.com` 子域也可能解析失败。可以先执行 `uninstall`，回到校园网再执行 `install`。手工添加的 hosts 记录会保留。
 
 ### macOS 已配置 DNS，但证书信任失败
 
