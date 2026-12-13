@@ -6,11 +6,11 @@
 | --- | --- |
 | Windows | Windows 10/11，使用 PowerShell、NRPT 和当前用户证书存储。通过同一 Windows 账号打开管理员 PowerShell。 |
 | macOS | 使用系统钥匙串和 `/etc/resolver/ameii.com`，安装时用 `sudo`。 |
-| Linux | `v0.1.0` 支持已启用 dnsmasq 模式的 NetworkManager。仓库版另支持已与 `resolvconf` 集成的独立 dnsmasq。两种方式都要求 `update-ca-certificates`。 |
+| Linux | `v0.1.0` 支持已启用 dnsmasq 模式的 NetworkManager。v0.1.2 另支持已与 `resolvconf` 集成的独立 dnsmasq。两种方式都要求 `update-ca-certificates`。 |
 
 先连接校园网。安装需要管理员权限。macOS 和 Linux 需要 `dig`、`curl`、`openssl` 和 `unzip`。Ubuntu 可用 `sudo apt install dnsutils curl openssl unzip` 安装这些命令。若代理启用了 TUN 或 Fake-IP，请先确保它把 `ameii.com` 的 DNS 请求送往校园 DNS。
 
-## 交互式配置（仓库版）
+## 交互式配置
 
 进入仓库根目录或新版解压目录，选择对应命令。无参数启动会先显示本地 DNS 分流、根证书和 Hosts 映射状态，选择退出不会写入配置。
 
@@ -28,9 +28,9 @@
 
 自动化调用可在命令后追加 `install`、`dns`、`cert` 或 `hosts` 跳过菜单。原有 `check` 和 `uninstall` 命令保持非交互。
 
-## 仓库版 hosts 配置
+## Hosts 配置
 
-仓库版在原有 DNS、证书和 HTTPS 检查通过后，读取仓库根目录的 `hosts`，将 `wiki.ameii.com` 和 `auth.ameii.com` 固定解析到 `172.25.56.83`。这些记录优先于 DNS。下方一行安装使用的 v0.1.1 尚未包含此功能。
+脚本在原有 DNS、证书和 HTTPS 检查通过后，读取仓库根目录的 `hosts`，将 `wiki.ameii.com` 和 `auth.ameii.com` 固定解析到 `172.25.56.83`。这些记录优先于 DNS。
 
 在仓库根目录或新版解压目录中，使用管理员 PowerShell 运行 `.\scripts\windows.ps1 install`，或在终端运行 `sudo bash scripts/macos.sh install`、`sudo bash scripts/linux.sh install`。
 
@@ -38,7 +38,7 @@
 
 ## 一行安装
 
-优先使用 GitHub。若 GitHub 连接超时或下载失败，请改用下方的 [Gitee 备用命令](#gitee-备用下载)。两种方式都指定 `v0.1.1`，直接执行全量安装，不含交互菜单和 Hosts 同步。若校验失败，请停止安装并核对版本。
+优先使用 GitHub。若 GitHub 连接超时或下载失败，请改用下方的 [Gitee 备用命令](#gitee-备用下载)。两种方式都指定 `v0.1.2`，直接执行全量安装，包含 Hosts 同步。如需交互菜单，请按上文无参数启动。若校验失败，请停止安装并核对版本。
 
 ### GitHub 发布包
 
@@ -47,7 +47,7 @@
 **Windows 管理员 PowerShell**
 
 ```powershell
-$ErrorActionPreference='Stop'; $d=Join-Path ([IO.Path]::GetTempPath()) ('ameii-setup-'+[guid]::NewGuid()); New-Item -ItemType Directory -Path $d | Out-Null; $z=Join-Path $d 'setup.zip'; Invoke-WebRequest -UseBasicParsing 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.1/ameii-device-setup.zip' -OutFile $z; if ((Get-FileHash -Algorithm SHA256 -LiteralPath $z).Hash -ne '109132fab066ee2565933795f6ab7f4504c9b68fbd1d30302ff21067170c0e04') { throw 'AMEII release SHA-256 mismatch' }; Expand-Archive -LiteralPath $z -DestinationPath $d; powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $d 'scripts\windows.ps1') install; if ($LASTEXITCODE -ne 0) { throw 'AMEII setup failed' }
+$ErrorActionPreference='Stop'; $d=Join-Path ([IO.Path]::GetTempPath()) ('ameii-setup-'+[guid]::NewGuid()); New-Item -ItemType Directory -Path $d | Out-Null; $z=Join-Path $d 'setup.zip'; Invoke-WebRequest -UseBasicParsing 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.2/ameii-device-setup.zip' -OutFile $z; if ((Get-FileHash -Algorithm SHA256 -LiteralPath $z).Hash -ne '52e3a8d4ee712e615ab24bb86b3c366c110c60f5bf056c1e617008dc84e88193') { throw 'AMEII release SHA-256 mismatch' }; Expand-Archive -LiteralPath $z -DestinationPath $d; powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $d 'scripts\windows.ps1') install; if ($LASTEXITCODE -ne 0) { throw 'AMEII setup failed' }
 ```
 
 Windows 安装命令的执行策略参数只作用于启动已校验脚本的子进程。设备由组织管理时，仍需遵守生效的组策略。
@@ -55,23 +55,23 @@ Windows 安装命令的执行策略参数只作用于启动已校验脚本的子
 **macOS 或 Linux 终端**
 
 ```bash
-d=$(mktemp -d) && curl -fLsS --proto '=https' --proto-redir '=https' 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.1/ameii-device-setup.zip' -o "$d/setup.zip" && hash=$(openssl dgst -sha256 "$d/setup.zip" | awk '{print $NF}') && if [ "$hash" = '109132fab066ee2565933795f6ab7f4504c9b68fbd1d30302ff21067170c0e04' ]; then unzip -q "$d/setup.zip" -d "$d" && case "$(uname -s)" in Darwin) sudo /bin/bash "$d/scripts/macos.sh" install ;; Linux) sudo /bin/bash "$d/scripts/linux.sh" install ;; *) printf 'Unsupported operating system\n' >&2; false ;; esac; else printf 'AMEII release SHA-256 mismatch\n' >&2; false; fi
+d=$(mktemp -d) && curl -fLsS --proto '=https' --proto-redir '=https' 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.2/ameii-device-setup.zip' -o "$d/setup.zip" && hash=$(openssl dgst -sha256 "$d/setup.zip" | awk '{print $NF}') && if [ "$hash" = '52e3a8d4ee712e615ab24bb86b3c366c110c60f5bf056c1e617008dc84e88193' ]; then unzip -q "$d/setup.zip" -d "$d" && case "$(uname -s)" in Darwin) sudo /bin/bash "$d/scripts/macos.sh" install ;; Linux) sudo /bin/bash "$d/scripts/linux.sh" install ;; *) printf 'Unsupported operating system\n' >&2; false ;; esac; else printf 'AMEII release SHA-256 mismatch\n' >&2; false; fi
 ```
 
 ### Gitee 备用下载
 
-需要已安装 Git，可用 `git --version` 检查。以下命令从 [Gitee 同步仓库](https://gitee.com/jerrycaocao/AMEII_DEVICE_SETUP) 下载源码，在临时目录中检出与 GitHub `v0.1.1` 对应的固定提交，再运行当前系统的安装脚本。无需下载 GitHub 发布包。
+需要已安装 Git，可用 `git --version` 检查。以下命令从 [Gitee 同步仓库](https://gitee.com/jerrycaocao/AMEII_DEVICE_SETUP) 下载源码，在临时目录中检出与 GitHub `v0.1.2` 对应的固定提交，再运行当前系统的安装脚本。无需下载 GitHub 发布包。
 
 **Windows 管理员 PowerShell**
 
 ```powershell
-$ErrorActionPreference='Stop'; $d=Join-Path ([IO.Path]::GetTempPath()) ('ameii-setup-'+[guid]::NewGuid()); git clone --no-checkout https://gitee.com/jerrycaocao/AMEII_DEVICE_SETUP.git $d; if ($LASTEXITCODE -ne 0) { throw 'Gitee download failed' }; git -C $d checkout --detach bd4b2be411cc808d99572770948df6be8c405ff4; if ($LASTEXITCODE -ne 0) { throw 'Cannot check out AMEII v0.1.1 from Gitee' }; powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $d 'scripts\windows.ps1') install; if ($LASTEXITCODE -ne 0) { throw 'AMEII setup failed' }
+$ErrorActionPreference='Stop'; $d=Join-Path ([IO.Path]::GetTempPath()) ('ameii-setup-'+[guid]::NewGuid()); git clone --no-checkout https://gitee.com/jerrycaocao/AMEII_DEVICE_SETUP.git $d; if ($LASTEXITCODE -ne 0) { throw 'Gitee download failed' }; git -C $d checkout --detach 097cf72fc8ed524887f7653a46272dd4b8bd40b7; if ($LASTEXITCODE -ne 0) { throw 'Cannot check out AMEII v0.1.2 from Gitee' }; powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $d 'scripts\windows.ps1') install; if ($LASTEXITCODE -ne 0) { throw 'AMEII setup failed' }
 ```
 
 **macOS 或 Linux 终端**
 
 ```bash
-d=$(mktemp -d) && git clone --no-checkout https://gitee.com/jerrycaocao/AMEII_DEVICE_SETUP.git "$d" && git -C "$d" checkout --detach bd4b2be411cc808d99572770948df6be8c405ff4 && case "$(uname -s)" in Darwin) sudo /bin/bash "$d/scripts/macos.sh" install ;; Linux) sudo /bin/bash "$d/scripts/linux.sh" install ;; *) printf 'Unsupported operating system\n' >&2; false ;; esac
+d=$(mktemp -d) && git clone --no-checkout https://gitee.com/jerrycaocao/AMEII_DEVICE_SETUP.git "$d" && git -C "$d" checkout --detach 097cf72fc8ed524887f7653a46272dd4b8bd40b7 && case "$(uname -s)" in Darwin) sudo /bin/bash "$d/scripts/macos.sh" install ;; Linux) sudo /bin/bash "$d/scripts/linux.sh" install ;; *) printf 'Unsupported operating system\n' >&2; false ;; esac
 ```
 
 如果下载成功但无法检出指定提交，请等待镜像同步后重试。请勿跳过检出步骤直接执行默认分支的脚本。若两个下载源都不可用，可在其他网络下载并校验 GitHub 发布包，再回到校园网解压安装。
@@ -111,7 +111,7 @@ sudo apt install dnsmasq
 
 安装后，确认 `systemctl is-active dnsmasq` 返回 `active`，且 `awk '$1 == "nameserver" {print $2; exit}' /etc/resolv.conf` 返回 `127.0.0.1`。先用 `getent ahostsv4 github.com` 确认原有公网查询可用。若没有满足这些条件，检查原有 `resolvconf` 配置和 `journalctl -u dnsmasq`，再执行安装器。
 
-在包含新 Linux 支持的本地工作副本中，运行 `sudo bash scripts/linux.sh install`。脚本只在 `/etc/dnsmasq.d/ameii-device-setup.conf` 添加 AMEII 后缀转发，并安装、校验 CA。`uninstall` 撤销这两项，独立 dnsmasq 服务和回环监听由系统管理员维护。已有的 `v0.1.0` 下载包仍使用原来的 Linux 后端。
+在 v0.1.2 解压目录中，运行 `sudo bash scripts/linux.sh install`。脚本在 `/etc/dnsmasq.d/ameii-device-setup.conf` 添加 AMEII 后缀转发，安装并校验 CA，随后同步 Hosts。`uninstall` 撤销脚本管理的配置，独立 dnsmasq 服务和回环监听由系统管理员维护。已有的 `v0.1.0` 下载包仍使用原来的 Linux 后端。
 
 ## 证书核对
 
@@ -126,4 +126,4 @@ sudo apt install dnsmasq
 
 在仓库根目录运行 `python3 tools/build_release.py`（Windows 可用 `python`）。脚本生成 `dist/ameii-device-setup.zip` 并打印 SHA-256。每次更新脚本或证书时，使用新版本号生成并上传发布包，同时更新上面的安装地址、SHA-256 和协会独立发布渠道。将 ZIP 作为 GitHub Release 附件上传。
 
-建议在发布前启用仓库的 [Release immutability](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)，并将生成的 ZIP 附加到 `v0.1.1` 的 Release。附件发布后，上面的一行安装命令才可下载。
+建议在发布前启用仓库的 [Release immutability](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)，并将生成的 ZIP 附加到 `v0.1.2` 的 Release。附件发布后，上面的一行安装命令才可下载。
