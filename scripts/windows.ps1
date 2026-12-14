@@ -36,9 +36,40 @@ function Assert-CampusDns([switch]$Direct) {
 function Assert-CampusAccess {
     Assert-CampusDns -Direct
     Assert-CampusDns
-    $discovery = Invoke-RestMethod -Uri "$Issuer/.well-known/openid-configuration" -TimeoutSec 12
+    $discovery = Get-CampusDiscovery
     if ($discovery.issuer -cne $Issuer) { throw 'Unexpected Keycloak OIDC issuer.' }
     Write-Host "HTTPS OK: $Issuer"
+}
+
+function Get-CampusDiscovery {
+    $uri = "$Issuer/.well-known/openid-configuration"
+    $protocol = [Net.ServicePointManager]::SecurityProtocol
+    $response = $null
+    $reader = $null
+    try {
+        # Keep OS defaults on modern systems. Older Windows PowerShell may only offer TLS 1.0.
+        if ([int]$protocol -ne 0 -and !($protocol -band [Net.SecurityProtocolType]::Tls12)) {
+            [Net.ServicePointManager]::SecurityProtocol = $protocol -bor [Net.SecurityProtocolType]::Tls12
+        }
+        $request = [Net.HttpWebRequest]::Create($uri)
+        $request.Proxy = $null
+        $request.Timeout = 12000
+        $request.ReadWriteTimeout = 12000
+        $request.AllowAutoRedirect = $false
+        $response = $request.GetResponse()
+        if ([int]$response.StatusCode -ne 200) { throw "HTTP $([int]$response.StatusCode)" }
+        $reader = [IO.StreamReader]::new($response.GetResponseStream())
+        return (ConvertFrom-Json -InputObject $reader.ReadToEnd())
+    } catch {
+        $detail = $_.Exception.GetBaseException().Message
+        throw "内网 HTTPS 直连验证失败 ($uri)。$detail 请检查校园网、代理/TUN、系统时间和根证书信任。"
+    } finally {
+        if ($reader) { $reader.Dispose() }
+        if ($response) { $response.Dispose() }
+        if ([Net.ServicePointManager]::SecurityProtocol -ne $protocol) {
+            [Net.ServicePointManager]::SecurityProtocol = $protocol
+        }
+    }
 }
 
 function Get-CampusRules {
@@ -162,12 +193,20 @@ function Invoke-Setup([string]$Action) {
         Sync-CampusHosts install
     } catch {
         $installError = $_
-        try {
-            if ($null -ne $newRule) { Remove-DnsClientNrptRule -Name $newRule.Name -Confirm:$false }
-            if ($newCert) { Remove-ManagedCertificate }
-            if ($Action -ne 'cert') { Clear-DnsClientCache }
-        } catch {
-            Write-Warning "Automatic rollback failed: $_. Run uninstall to retry."
+        Write-Warning "配置失败。$installError"
+        if ($null -ne $newRule) {
+            Write-Host '正在撤销本次新增的 DNS 分流规则。'
+            try { Remove-DnsClientNrptRule -Name $newRule.Name -Force -Confirm:$false }
+            catch { Write-Warning "DNS 回滚失败。$_" }
+        }
+        if ($newCert) {
+            Write-Host '正在撤销本次新增的根证书。'
+            try { Remove-ManagedCertificate }
+            catch { Write-Warning "证书回滚失败。$_" }
+        }
+        if ($Action -ne 'cert') {
+            try { Clear-DnsClientCache }
+            catch { Write-Warning "清理 DNS 缓存失败。$_" }
         }
         throw $installError
     }

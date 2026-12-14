@@ -38,7 +38,7 @@
 
 ## 一行安装
 
-优先使用 GitHub。若 GitHub 连接超时或下载失败，请改用下方的 [Gitee 备用命令](#gitee-备用下载)。两种方式都指定 `v0.1.2`，直接执行全量安装，包含 Hosts 同步。如需交互菜单，请按上文无参数启动。若校验失败，请停止安装并核对版本。
+GitHub 提供 `v0.1.3`，包含 Windows PowerShell 5.1 的 HTTPS 验证及回滚修复。[Gitee 备用命令](#gitee-备用下载) 仍使用 `v0.1.2`，不含上述修复。两种方式均直接执行全量安装，包含 Hosts 同步。如需交互菜单，请按上文无参数启动。若校验失败，请停止安装并核对版本。
 
 ### GitHub 发布包
 
@@ -47,7 +47,7 @@
 **Windows 管理员 PowerShell**
 
 ```powershell
-$ErrorActionPreference='Stop'; $d=Join-Path ([IO.Path]::GetTempPath()) ('ameii-setup-'+[guid]::NewGuid()); New-Item -ItemType Directory -Path $d | Out-Null; $z=Join-Path $d 'setup.zip'; Invoke-WebRequest -UseBasicParsing 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.2/ameii-device-setup.zip' -OutFile $z; if ((Get-FileHash -Algorithm SHA256 -LiteralPath $z).Hash -ne '52e3a8d4ee712e615ab24bb86b3c366c110c60f5bf056c1e617008dc84e88193') { throw 'AMEII release SHA-256 mismatch' }; Expand-Archive -LiteralPath $z -DestinationPath $d; powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $d 'scripts\windows.ps1') install; if ($LASTEXITCODE -ne 0) { throw 'AMEII setup failed' }
+$ErrorActionPreference='Stop'; $d=Join-Path ([IO.Path]::GetTempPath()) ('ameii-setup-'+[guid]::NewGuid()); New-Item -ItemType Directory -Path $d | Out-Null; $z=Join-Path $d 'setup.zip'; Invoke-WebRequest -UseBasicParsing 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.3/ameii-device-setup.zip' -OutFile $z; if ((Get-FileHash -Algorithm SHA256 -LiteralPath $z).Hash -ne 'e4c020f271f7ec62bc112a9d08ce533c9c690e1befce52f543c3bb70fedfe4af') { throw 'AMEII release SHA-256 mismatch' }; Expand-Archive -LiteralPath $z -DestinationPath $d; powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $d 'scripts\windows.ps1') install; if ($LASTEXITCODE -ne 0) { throw 'AMEII setup failed' }
 ```
 
 Windows 安装命令的执行策略参数只作用于启动已校验脚本的子进程。设备由组织管理时，仍需遵守生效的组策略。
@@ -55,7 +55,7 @@ Windows 安装命令的执行策略参数只作用于启动已校验脚本的子
 **macOS 或 Linux 终端**
 
 ```bash
-d=$(mktemp -d) && curl -fLsS --proto '=https' --proto-redir '=https' 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.2/ameii-device-setup.zip' -o "$d/setup.zip" && hash=$(openssl dgst -sha256 "$d/setup.zip" | awk '{print $NF}') && if [ "$hash" = '52e3a8d4ee712e615ab24bb86b3c366c110c60f5bf056c1e617008dc84e88193' ]; then unzip -q "$d/setup.zip" -d "$d" && case "$(uname -s)" in Darwin) sudo /bin/bash "$d/scripts/macos.sh" install ;; Linux) sudo /bin/bash "$d/scripts/linux.sh" install ;; *) printf 'Unsupported operating system\n' >&2; false ;; esac; else printf 'AMEII release SHA-256 mismatch\n' >&2; false; fi
+d=$(mktemp -d) && curl -fLsS --proto '=https' --proto-redir '=https' 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.3/ameii-device-setup.zip' -o "$d/setup.zip" && hash=$(openssl dgst -sha256 "$d/setup.zip" | awk '{print $NF}') && if [ "$hash" = 'e4c020f271f7ec62bc112a9d08ce533c9c690e1befce52f543c3bb70fedfe4af' ]; then unzip -q "$d/setup.zip" -d "$d" && case "$(uname -s)" in Darwin) sudo /bin/bash "$d/scripts/macos.sh" install ;; Linux) sudo /bin/bash "$d/scripts/linux.sh" install ;; *) printf 'Unsupported operating system\n' >&2; false ;; esac; else printf 'AMEII release SHA-256 mismatch\n' >&2; false; fi
 ```
 
 ### Gitee 备用下载
@@ -111,7 +111,7 @@ sudo apt install dnsmasq
 
 安装后，确认 `systemctl is-active dnsmasq` 返回 `active`，且 `awk '$1 == "nameserver" {print $2; exit}' /etc/resolv.conf` 返回 `127.0.0.1`。先用 `getent ahostsv4 github.com` 确认原有公网查询可用。若没有满足这些条件，检查原有 `resolvconf` 配置和 `journalctl -u dnsmasq`，再执行安装器。
 
-在 v0.1.2 解压目录中，运行 `sudo bash scripts/linux.sh install`。脚本在 `/etc/dnsmasq.d/ameii-device-setup.conf` 添加 AMEII 后缀转发，安装并校验 CA，随后同步 Hosts。`uninstall` 撤销脚本管理的配置，独立 dnsmasq 服务和回环监听由系统管理员维护。已有的 `v0.1.0` 下载包仍使用原来的 Linux 后端。
+在解压目录中，运行 `sudo bash scripts/linux.sh install`。脚本在 `/etc/dnsmasq.d/ameii-device-setup.conf` 添加 AMEII 后缀转发，安装并校验 CA，随后同步 Hosts。`uninstall` 撤销脚本管理的配置，独立 dnsmasq 服务和回环监听由系统管理员维护。已有的 `v0.1.0` 下载包仍使用原来的 Linux 后端。
 
 ## 证书核对
 
@@ -126,4 +126,4 @@ sudo apt install dnsmasq
 
 在仓库根目录运行 `python3 tools/build_release.py`（Windows 可用 `python`）。脚本生成 `dist/ameii-device-setup.zip` 并打印 SHA-256。每次更新脚本或证书时，使用新版本号生成并上传发布包，同时更新上面的安装地址、SHA-256 和协会独立发布渠道。将 ZIP 作为 GitHub Release 附件上传。
 
-建议在发布前启用仓库的 [Release immutability](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)，并将生成的 ZIP 附加到 `v0.1.2` 的 Release。附件发布后，上面的一行安装命令才可下载。
+建议在发布前启用仓库的 [Release immutability](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)，并将生成的 ZIP 附加到 `v0.1.3` 的 Release。附件发布后，上面的一行安装命令才可下载。
