@@ -5,8 +5,6 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $CampusDns = '172.25.56.83'
 $Namespace = '.ameii.com'
-$Probe = 'dns-probe-7f39a.ameii.com'
-$Issuer = 'https://auth.ameii.com/realms/ameii_user'
 $RuleMarker = 'Managed by AMEII Device Setup (AMEII-CodeLab)'
 $TrustState = 'HKCU:\Software\AMEII\DeviceSetup'
 $CertPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'certs\ameii-root.crt'
@@ -21,31 +19,10 @@ function Assert-Administrator {
     }
 }
 
-function Assert-CampusDns([switch]$Direct) {
-    $query = @{ Type = 'A'; DnsOnly = $true; NoHostsFile = $true; QuickTimeout = $true }
-    if ($Direct) { $query.Server = $CampusDns }
-    foreach ($hostname in @($Probe, 'auth.ameii.com', 'wiki.ameii.com')) {
-        $addresses = @(Resolve-DnsName -Name $hostname @query | Where-Object Type -eq A | Select-Object -ExpandProperty IPAddress -Unique)
-        if ($addresses.Count -ne 1 -or $addresses[0] -ne $CampusDns) {
-            throw "DNS for $hostname returned '$($addresses -join ', ')', expected $CampusDns. Check the campus connection and proxy/TUN DNS settings."
-        }
-        Write-Host "$hostname -> $CampusDns"
-    }
-}
-
-function Assert-CampusAccess {
-    Assert-CampusDns -Direct
-    Assert-CampusDns
-    $discovery = Get-CampusDiscovery
-    if ($discovery.issuer -cne $Issuer) { throw 'Unexpected Keycloak OIDC issuer.' }
-    Write-Host "HTTPS OK: $Issuer"
-}
-
-function Get-CampusDiscovery {
-    $uri = "$Issuer/.well-known/openid-configuration"
+function Assert-WikiAccess {
+    $uri = 'https://wiki.ameii.com/'
     $protocol = [Net.ServicePointManager]::SecurityProtocol
     $response = $null
-    $reader = $null
     try {
         # Keep OS defaults on modern systems. Older Windows PowerShell may only offer TLS 1.0.
         if ([int]$protocol -ne 0 -and !($protocol -band [Net.SecurityProtocolType]::Tls12)) {
@@ -57,14 +34,16 @@ function Get-CampusDiscovery {
         $request.ReadWriteTimeout = 12000
         $request.AllowAutoRedirect = $false
         $response = $request.GetResponse()
-        if ([int]$response.StatusCode -ne 200) { throw "HTTP $([int]$response.StatusCode)" }
-        $reader = [IO.StreamReader]::new($response.GetResponseStream())
-        return (ConvertFrom-Json -InputObject $reader.ReadToEnd())
+        $code = [int]$response.StatusCode
+        if ($code -ge 200 -and $code -lt 300) {
+            Write-Host "Wiki 可访问，HTTP $code"
+        } elseif ($code -in @(301, 302, 303, 307, 308)) {
+            Write-Host "Wiki 已响应，HTTP $code 跳转，未跟随。"
+        } else { throw "HTTP $code" }
     } catch {
         $detail = $_.Exception.GetBaseException().Message
         throw "内网 HTTPS 直连验证失败 ($uri)。$detail 请检查校园网、代理/TUN、系统时间和根证书信任。"
     } finally {
-        if ($reader) { $reader.Dispose() }
         if ($response) { $response.Dispose() }
         if ([Net.ServicePointManager]::SecurityProtocol -ne $protocol) {
             [Net.ServicePointManager]::SecurityProtocol = $protocol
@@ -142,7 +121,7 @@ function Sync-CampusHosts([string]$Mode) {
 }
 
 if ($Action -eq 'check') {
-    Assert-CampusAccess
+    Assert-WikiAccess
     return
 }
 
@@ -170,7 +149,6 @@ function Invoke-Setup([string]$Action) {
     foreach ($rule in $rules) {
         if (-not (Test-CampusRule $rule)) { throw 'An existing NRPT rule for .ameii.com conflicts with this setup.' }
     }
-    if ($Action -in @('install', 'dns')) { Assert-CampusDns -Direct }
 
     $newRule = $null
     $newCert = $false
@@ -188,8 +166,7 @@ function Invoke-Setup([string]$Action) {
                 -DisplayName 'AMEII Campus DNS' -Comment $RuleMarker -PassThru
         }
         Clear-DnsClientCache
-        if ($Action -eq 'dns') { Assert-CampusDns; return }
-        if ($Action -eq 'install') { Assert-CampusAccess }
+        if ($Action -eq 'dns') { return }
         Sync-CampusHosts install
     } catch {
         $installError = $_
@@ -280,6 +257,10 @@ try {
     $ok = Show-LocalStatus $Action
 }
 if (!$ok) { throw '所选配置未通过复查，请检查上方提示。' }
-if ($Action -eq 'install') { Write-Host '全部配置完成，DNS 和 HTTPS 验证通过。' }
+if ($Action -eq 'install') {
+    Write-Host '本地配置完成。'
+    try { Assert-WikiAccess }
+    catch { Write-Warning "$_ 已保留配置，可稍后运行 check 重试。" }
+}
 elseif ($Action -eq 'setup-local') { Write-Host '本地配置完成，请访问 https://wiki.ameii.com 验证连接。' }
-else { Write-Host '所选项目已通过复查。可运行 check 验证完整连接。' }
+else { Write-Host '所选项目已通过复查。可运行 check 检查 Wiki 连接。' }

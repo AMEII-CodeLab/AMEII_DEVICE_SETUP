@@ -1,7 +1,5 @@
 # Shared by the macOS and Linux entry points.
 campus_dns=172.25.56.83
-probe=dns-probe-7f39a.ameii.com
-issuer=https://auth.ameii.com/realms/ameii_user
 cert_file="$script_dir/../certs/ameii-root.crt"
 cert_hash=2760197f428c5c06af2b0ce8690cbcb693f406acc3317f4e3c049136f0014ee1
 cert_fingerprint=DE15B30C5633A4993C80B2257BDA34719DE5B3E45966910940E35A0ECB1D81C8
@@ -41,41 +39,16 @@ dns_matches() {
     [[ -f "$dns_file" && ! -L "$dns_file" ]] && printf '%s\n' "$dns_config" | cmp -s - "$dns_file"
 }
 
-query_dns() {
-    local mode=$1 name=$2 output
-    if [[ "$mode" == direct ]]; then
-        output=$(dig "@$campus_dns" "$name" A +time=2 +tries=1 +noall +answer) || return
-        printf '%s\n' "$output" | awk '$4 == "A" {print $5}' | sort -u
-    elif [[ "$platform" == macos ]]; then
-        dscacheutil -q host -a name "$name" | awk '$1 == "ip_address:" {print $2}' | sort -u
-    else
-        getent ahostsv4 "$name" | awk '{print $1}' | sort -u
-    fi
-}
-
-assert_dns() {
-    local mode=$1 name addresses
-    for name in "$probe" auth.ameii.com wiki.ameii.com; do
-        addresses=$(query_dns "$mode" "$name") || fail "$mode DNS query for $name failed. Check the campus connection and proxy/TUN DNS settings."
-        [[ "$addresses" == "$campus_dns" ]] || fail "$mode DNS for $name returned '$addresses', expected $campus_dns."
-        printf '%s: %s -> %s\n' "$mode" "$name" "$addresses"
-    done
-}
-
 check_access() {
-    local discovery actual_issuer curl_command=curl
+    local code curl_command=curl
     if [[ "$platform" == macos ]]; then curl_command=/usr/bin/curl; fi
-    assert_dns direct
-    assert_dns system
-    if ! discovery=$("$curl_command" -q -fsS --noproxy '*' --connect-timeout 5 --max-time 12 "$issuer/.well-known/openid-configuration"); then
-        if [[ "$platform" == macos ]]; then
-            fail 'Keycloak HTTPS verification failed. Read the curl error above. A CA already in Keychain Access may still need to be trusted for SSL. See README.'
-        fi
-        fail 'Keycloak HTTPS verification failed.'
-    fi
-    actual_issuer=$(printf '%s\n' "$discovery" | sed -nE 's/.*"issuer"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p')
-    [[ "$actual_issuer" == "$issuer" ]] || fail 'Unexpected Keycloak OIDC issuer.'
-    printf 'HTTPS OK: %s\n' "$issuer"
+    code=$("$curl_command" -q -sS --noproxy '*' --connect-timeout 5 --max-time 12 \
+        -o /dev/null -w '%{http_code}' https://wiki.ameii.com/) || return 1
+    case "$code" in
+        2??) echo "Wiki 可访问，HTTP $code" ;;
+        301|302|303|307|308) echo "Wiki 已响应，HTTP $code 跳转，未跟随。" ;;
+        *) echo "Wiki 返回 HTTP $code" >&2; return 1 ;;
+    esac
 }
 
 select_linux_backend() {
@@ -244,7 +217,7 @@ apply_settings() {
     [[ $# -le 1 ]] || fail 'Usage: setup-local | install | check | uninstall'
     configure_platform
     case "$action" in
-        check) require_commands dig curl; check_access; return ;;
+        check) require_commands curl; check_access || fail "Wiki 访问失败，请检查校园网、代理和证书信任。"; return ;;
         setup-local|install|uninstall|dns|cert|hosts) ;;
         *) fail 'Usage: setup-local | install | check | uninstall' ;;
     esac
@@ -273,13 +246,10 @@ apply_settings() {
     fi
 
     if [[ "$action" != cert ]]; then
-        if [[ "$action" != setup-local ]]; then require_commands dig; fi
-        if [[ "$action" == install ]]; then require_commands curl; fi
         if [[ "$platform" == linux ]]; then detect_linux_backend; fi
         if [[ -e "$dns_file" || -L "$dns_file" ]]; then
             dns_matches || fail "Existing DNS file conflicts: $dns_file"
         fi
-        if [[ "$action" != setup-local ]]; then assert_dns direct; fi
     fi
     install -d -m 0700 "$state_dir"
     new_dns=0
@@ -294,9 +264,7 @@ apply_settings() {
         reload_dns
     fi
     case "$action" in
-        dns) assert_dns system ;;
-        setup-local) sync_hosts install ;;
-        install) check_access; sync_hosts install ;;
+        setup-local|install) sync_hosts install ;;
     esac
     trap - EXIT
 }
@@ -378,7 +346,9 @@ main() {
     if [[ $result -ne 0 || $status_ok -ne 1 ]]; then
         fail '所选配置未完成，请根据上方提示处理后重试。'
     fi
-    if [[ "$action" == install ]]; then echo '全部配置完成，DNS 和 HTTPS 验证通过。'
+    if [[ "$action" == install ]]; then
+        echo '本地配置完成。'
+        check_access || echo '警告：Wiki 访问失败，已保留配置。请检查校园网、代理和证书信任，稍后运行 check 重试。' >&2
     elif [[ "$action" == setup-local ]]; then echo "本地配置完成，请访问 https://wiki.ameii.com 验证连接。"
-    else echo '所选项目已通过复查。可运行 check 验证完整连接。'; fi
+    else echo '所选项目已通过复查。可运行 check 检查 Wiki 连接。'; fi
 }
