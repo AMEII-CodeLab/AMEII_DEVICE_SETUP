@@ -10,6 +10,14 @@
 
 先连接校园网。安装需要管理员权限。macOS 和 Linux 需要 `dig`、`curl`、`openssl` 和 `unzip`。Ubuntu 可用 `sudo apt install dnsutils curl openssl unzip` 安装这些命令。若代理启用了 TUN 或 Fake-IP，请先确保它把 `ameii.com` 的 DNS 请求送往校园 DNS。
 
+## 让 AI 协助接入
+
+将下面这段话发给能操作目标设备终端的 AI。仅支持对话的 AI 可以提供操作步骤。
+
+> 请按 https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/blob/main/skills/ameii-device-setup/SKILL.md 在本机配置 AMEII 根证书、Hosts 和 DNS 分流，完成后只访问 https://wiki.ameii.com/ 验证，并报告结果。
+
+[接入指南](skills/ameii-device-setup/SKILL.md) 使用固定提交的 `setup-local` 命令。当前 GitHub v0.1.3 和 Gitee v0.1.2 发布包均未包含此命令及 Git、Compute 映射。维护者更新脚本或映射后，需同步更新指南的提交号、下载地址和预期配置。
+
 ## 交互式配置
 
 进入仓库根目录或新版解压目录，选择对应命令。无参数启动会先显示本地 DNS 分流、根证书和 Hosts 映射状态，选择退出不会写入配置。
@@ -30,7 +38,7 @@
 
 ## Hosts 配置
 
-脚本在原有 DNS、证书和 HTTPS 检查通过后，读取仓库根目录的 `hosts`，将 `wiki.ameii.com` 和 `auth.ameii.com` 固定解析到 `172.25.56.83`。这些记录优先于 DNS。
+仓库版 `install` 在原有 DNS、证书和 HTTPS 检查通过后，读取仓库根目录的 `hosts`，将 `wiki.ameii.com`、`auth.ameii.com`、`git.ameii.com` 和 `compute.ameii.com` 固定解析到 `172.25.56.83`。这些记录优先于 DNS。
 
 在仓库根目录或新版解压目录中，使用管理员 PowerShell 运行 `.\scripts\windows.ps1 install`，或在终端运行 `sudo bash scripts/macos.sh install`、`sudo bash scripts/linux.sh install`。
 
