@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([ValidateSet('install', 'check', 'uninstall', 'menu', 'dns', 'cert', 'hosts')][string]$Action = 'menu')
+param([ValidateSet('setup-local', 'install', 'check', 'uninstall', 'menu', 'dns', 'cert', 'hosts')][string]$Action = 'menu')
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -170,7 +170,7 @@ function Invoke-Setup([string]$Action) {
     foreach ($rule in $rules) {
         if (-not (Test-CampusRule $rule)) { throw 'An existing NRPT rule for .ameii.com conflicts with this setup.' }
     }
-    if ($Action -ne 'cert') { Assert-CampusDns -Direct }
+    if ($Action -in @('install', 'dns')) { Assert-CampusDns -Direct }
 
     $newRule = $null
     $newCert = $false
@@ -189,7 +189,7 @@ function Invoke-Setup([string]$Action) {
         }
         Clear-DnsClientCache
         if ($Action -eq 'dns') { Assert-CampusDns; return }
-        Assert-CampusAccess
+        if ($Action -eq 'install') { Assert-CampusAccess }
         Sync-CampusHosts install
     } catch {
         $installError = $_
@@ -240,7 +240,7 @@ function Show-LocalStatus([string]$Selected) {
             }
         } catch {
             Write-Host "  $item   未就绪，$_" -ForegroundColor Yellow
-            if ($Selected -in @('install', $item)) { $ok = $false }
+            if ($Selected -in @('install', 'setup-local', $item)) { $ok = $false }
         }
     }
     return $ok
@@ -281,4 +281,5 @@ try {
 }
 if (!$ok) { throw '所选配置未通过复查，请检查上方提示。' }
 if ($Action -eq 'install') { Write-Host '全部配置完成，DNS 和 HTTPS 验证通过。' }
+elseif ($Action -eq 'setup-local') { Write-Host '本地配置完成，请访问 https://wiki.ameii.com 验证连接。' }
 else { Write-Host '所选项目已通过复查。可运行 check 验证完整连接。' }

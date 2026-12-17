@@ -241,12 +241,12 @@ sync_hosts() (
 
 apply_settings() {
     local action=$1
-    [[ $# -le 1 ]] || fail 'Usage: install | check | uninstall'
+    [[ $# -le 1 ]] || fail 'Usage: setup-local | install | check | uninstall'
     configure_platform
     case "$action" in
         check) require_commands dig curl; check_access; return ;;
-        install|uninstall|dns|cert|hosts) ;;
-        *) fail 'Usage: install | check | uninstall' ;;
+        setup-local|install|uninstall|dns|cert|hosts) ;;
+        *) fail 'Usage: setup-local | install | check | uninstall' ;;
     esac
     [[ $EUID -eq 0 ]] || fail "Run $action with sudo."
     if [[ "$action" == hosts ]]; then sync_hosts install; return; fi
@@ -273,13 +273,13 @@ apply_settings() {
     fi
 
     if [[ "$action" != cert ]]; then
-        require_commands dig
+        if [[ "$action" != setup-local ]]; then require_commands dig; fi
         if [[ "$action" == install ]]; then require_commands curl; fi
         if [[ "$platform" == linux ]]; then detect_linux_backend; fi
         if [[ -e "$dns_file" || -L "$dns_file" ]]; then
             dns_matches || fail "Existing DNS file conflicts: $dns_file"
         fi
-        assert_dns direct
+        if [[ "$action" != setup-local ]]; then assert_dns direct; fi
     fi
     install -d -m 0700 "$state_dir"
     new_dns=0
@@ -295,6 +295,7 @@ apply_settings() {
     fi
     case "$action" in
         dns) assert_dns system ;;
+        setup-local) sync_hosts install ;;
         install) check_access; sync_hosts install ;;
     esac
     trap - EXIT
@@ -316,6 +317,7 @@ local_ca_ready() {
 
 show_status() {
     local selected=$1
+    if [[ "$selected" == setup-local ]]; then selected=install; fi
     status_ok=1
     if local_dns_ready 2>/dev/null; then echo '  DNS    已配置'
     else
@@ -339,11 +341,11 @@ show_status() {
 main() {
     local action=${1:-menu} choice result status_ok
     configure_platform
-    [[ $# -le 1 ]] || fail 'Usage: install | check | uninstall'
+    [[ $# -le 1 ]] || fail 'Usage: setup-local | install | check | uninstall'
     case "$action" in
         check|uninstall) apply_settings "$action"; return ;;
-        menu|install|dns|cert|hosts) ;;
-        *) fail 'Usage: install | check | uninstall | dns | cert | hosts' ;;
+        menu|setup-local|install|dns|cert|hosts) ;;
+        *) fail 'Usage: setup-local | install | check | uninstall | dns | cert | hosts' ;;
     esac
     echo '欢迎使用 AMEII 设备接入助手'
     echo '本地配置检查'
@@ -377,5 +379,6 @@ main() {
         fail '所选配置未完成，请根据上方提示处理后重试。'
     fi
     if [[ "$action" == install ]]; then echo '全部配置完成，DNS 和 HTTPS 验证通过。'
+    elif [[ "$action" == setup-local ]]; then echo "本地配置完成，请访问 https://wiki.ameii.com 验证连接。"
     else echo '所选项目已通过复查。可运行 check 验证完整连接。'; fi
 }
