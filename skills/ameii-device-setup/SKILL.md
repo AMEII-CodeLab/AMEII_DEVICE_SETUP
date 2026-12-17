@@ -18,11 +18,11 @@ description: 在用户明确要求接入 AMEII 校园内网时，下载并配置
 ```sh
 git clone --no-checkout https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP.git ameii-setup
 cd ameii-setup
-git checkout --detach e00d203f979bc1b88996d09f175ca352055841c4
+git checkout --detach 0e2e2807458257ebab3e54778f5ae8f3d4f6d54b
 git rev-parse HEAD
 ```
 
-确认 HEAD 与上述完整提交号一致。没有 Git 时，通过 HTTPS 下载 [同一提交的源码 ZIP](https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/archive/e00d203f979bc1b88996d09f175ca352055841c4.zip)，解压进入含 `scripts` 的目录。
+确认 HEAD 与上述完整提交号一致。没有 Git 时，通过 HTTPS 下载 [同一提交的源码 ZIP](https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/archive/0e2e2807458257ebab3e54778f5ae8f3d4f6d54b.zip)，解压进入含 `scripts` 的目录。
 
 核对 `certs/ameii-root.crt` 的文件 SHA-256 为 `2760197f428c5c06af2b0ce8690cbcb693f406acc3317f4e3c049136f0014ee1`。可用 Windows 的 `Get-FileHash`、macOS 的 `shasum -a 256` 或 Linux 的 `sha256sum`。确认根目录 `hosts` 仅包含以下映射。任一不符均停止。
 

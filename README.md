@@ -1,5 +1,26 @@
 # AMEII 设备接入
 
+## Agent 配置指南
+
+连接校园网后，将下面的提示词复制给能访问本机终端的 AI Agent。若 AI 只能聊天，请使用下方的[交互式配置](#交互式配置)。
+
+```text
+请阅读并遵循 AMEII 设备接入指南
+https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/blob/main/skills/ameii-device-setup/SKILL.md
+
+请在本机识别操作系统，下载并核对指定版本，配置 AMEII 根证书、Hosts 和 DNS 分流。
+Windows 请使用当前账号的管理员 PowerShell，macOS 和 Linux 请使用 sudo。
+完成后只访问 https://wiki.ameii.com/ 验证，分别报告本地配置结果和 Wiki 访问结果。
+```
+
+**权限提示**　接入会信任 AMEII 根证书，并修改本机 Hosts 和 DNS 分流。请在本机确认 UAC 或 sudo 授权，不要向 Agent 发送密码。
+
+[查看 Agent 指南](skills/ameii-device-setup/SKILL.md) · [检查与撤销](#检查与撤销)
+
+指南使用固定版本的 `setup-local` 完成本地配置，再由 Agent 访问一次 Wiki。使用 Clash 的设备无需为了通过检查而关闭代理。若 Wiki 访问失败，请检查校园网连接、TUN 路由和证书信任。
+
+## 系统要求
+
 为校园网成员配置 AMEII 的内部 HTTPS 和 DNS 分流。`ameii.com` 及其子域使用校园入口 `172.25.56.83` 的 DNS 服务，已有公网记录仍由该服务按公网优先规则解析。其他域名继续使用设备原来的 DNS。
 
 | 系统 | 支持范围 |
@@ -8,15 +29,7 @@
 | macOS | 使用系统钥匙串和 `/etc/resolver/ameii.com`，安装时用 `sudo`。 |
 | Linux | `v0.1.0` 支持已启用 dnsmasq 模式的 NetworkManager。v0.1.2 另支持已与 `resolvconf` 集成的独立 dnsmasq。两种方式都要求 `update-ca-certificates`。 |
 
-先连接校园网。安装需要管理员权限。macOS 和 Linux 需要 `dig`、`curl`、`openssl` 和 `unzip`。Ubuntu 可用 `sudo apt install dnsutils curl openssl unzip` 安装这些命令。若代理启用了 TUN 或 Fake-IP，请先确保它把 `ameii.com` 的 DNS 请求送往校园 DNS。
-
-## 让 AI 协助接入
-
-将下面这段话发给能操作目标设备终端的 AI。仅支持对话的 AI 可以提供操作步骤。
-
-> 请按 https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/blob/main/skills/ameii-device-setup/SKILL.md 在本机配置 AMEII 根证书、Hosts 和 DNS 分流，完成后只访问 https://wiki.ameii.com/ 验证，并报告结果。
-
-[接入指南](skills/ameii-device-setup/SKILL.md) 使用固定提交的 `setup-local` 命令。当前 GitHub v0.1.3 和 Gitee v0.1.2 发布包均未包含此命令及 Git、Compute 映射。维护者更新脚本或映射后，需同步更新指南的提交号、下载地址和预期配置。
+安装需要管理员权限。仓库版 macOS 和 Linux 使用 `openssl` 和 `curl`，解压 ZIP 还需要 `unzip`。Ubuntu 可用 `sudo apt install curl openssl unzip` 安装这些命令。
 
 ## 交互式配置
 
@@ -28,7 +41,7 @@
 | macOS | `sudo bash scripts/macos.sh` |
 | Linux | `sudo bash scripts/linux.sh` |
 
-1. **一键全部配置**会配置证书和 DNS，验证校园解析及 HTTPS 后同步 Hosts。
+1. **一键全部配置**会配置证书和 DNS，同步 Hosts，再访问一次 Wiki。
 2. **单项配置**可选择 DNS、证书或 Hosts，输入 4 返回主菜单。
 3. **退出脚本**会结束本次操作。
 
@@ -38,7 +51,7 @@
 
 ## Hosts 配置
 
-仓库版 `install` 在原有 DNS、证书和 HTTPS 检查通过后，读取仓库根目录的 `hosts`，将 `wiki.ameii.com`、`auth.ameii.com`、`git.ameii.com` 和 `compute.ameii.com` 固定解析到 `172.25.56.83`。这些记录优先于 DNS。
+仓库版 `install` 读取仓库根目录的 `hosts`，将 `wiki.ameii.com`、`auth.ameii.com`、`git.ameii.com` 和 `compute.ameii.com` 固定解析到 `172.25.56.83`。这些记录优先于 DNS。
 
 在仓库根目录或新版解压目录中，使用管理员 PowerShell 运行 `.\scripts\windows.ps1 install`，或在终端运行 `sudo bash scripts/macos.sh install`、`sudo bash scripts/linux.sh install`。
 
@@ -46,7 +59,9 @@
 
 ## 一行安装
 
-GitHub 提供 `v0.1.3`，包含 Windows PowerShell 5.1 的 HTTPS 验证及回滚修复。[Gitee 备用命令](#gitee-备用下载) 仍使用 `v0.1.2`，不含上述修复。两种方式均直接执行全量安装，包含 Hosts 同步。如需交互菜单，请按上文无参数启动。若校验失败，请停止安装并核对版本。
+GitHub `v0.1.4` 包含四条 Hosts 映射，安装后仅访问 Wiki。以下命令直接执行全量安装。如需交互菜单，请按上文无参数启动。若校验失败，请停止安装并核对版本。
+
+> [Gitee 备用命令](#gitee-备用下载) 仍使用 v0.1.2，缺少 Git 和 Compute 映射及 Windows HTTPS 修复。该版会执行 DNS 探测和 Keycloak 校验，Unix 脚本还需要 `dig`。
 
 ### GitHub 发布包
 
@@ -55,7 +70,7 @@ GitHub 提供 `v0.1.3`，包含 Windows PowerShell 5.1 的 HTTPS 验证及回滚
 **Windows 管理员 PowerShell**
 
 ```powershell
-$ErrorActionPreference='Stop'; $d=Join-Path ([IO.Path]::GetTempPath()) ('ameii-setup-'+[guid]::NewGuid()); New-Item -ItemType Directory -Path $d | Out-Null; $z=Join-Path $d 'setup.zip'; Invoke-WebRequest -UseBasicParsing 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.3/ameii-device-setup.zip' -OutFile $z; if ((Get-FileHash -Algorithm SHA256 -LiteralPath $z).Hash -ne 'e4c020f271f7ec62bc112a9d08ce533c9c690e1befce52f543c3bb70fedfe4af') { throw 'AMEII release SHA-256 mismatch' }; Expand-Archive -LiteralPath $z -DestinationPath $d; powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $d 'scripts\windows.ps1') install; if ($LASTEXITCODE -ne 0) { throw 'AMEII setup failed' }
+$ErrorActionPreference='Stop'; $d=Join-Path ([IO.Path]::GetTempPath()) ('ameii-setup-'+[guid]::NewGuid()); New-Item -ItemType Directory -Path $d | Out-Null; $z=Join-Path $d 'setup.zip'; Invoke-WebRequest -UseBasicParsing 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.4/ameii-device-setup.zip' -OutFile $z; if ((Get-FileHash -Algorithm SHA256 -LiteralPath $z).Hash -ne 'ae22366b8a828875962ab7f5cc0d0648c7dba8dad3af8e3a73be5fe432073d83') { throw 'AMEII release SHA-256 mismatch' }; Expand-Archive -LiteralPath $z -DestinationPath $d; powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $d 'scripts\windows.ps1') install; if ($LASTEXITCODE -ne 0) { throw 'AMEII setup failed' }
 ```
 
 Windows 安装命令的执行策略参数只作用于启动已校验脚本的子进程。设备由组织管理时，仍需遵守生效的组策略。
@@ -63,7 +78,7 @@ Windows 安装命令的执行策略参数只作用于启动已校验脚本的子
 **macOS 或 Linux 终端**
 
 ```bash
-d=$(mktemp -d) && curl -fLsS --proto '=https' --proto-redir '=https' 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.3/ameii-device-setup.zip' -o "$d/setup.zip" && hash=$(openssl dgst -sha256 "$d/setup.zip" | awk '{print $NF}') && if [ "$hash" = 'e4c020f271f7ec62bc112a9d08ce533c9c690e1befce52f543c3bb70fedfe4af' ]; then unzip -q "$d/setup.zip" -d "$d" && case "$(uname -s)" in Darwin) sudo /bin/bash "$d/scripts/macos.sh" install ;; Linux) sudo /bin/bash "$d/scripts/linux.sh" install ;; *) printf 'Unsupported operating system\n' >&2; false ;; esac; else printf 'AMEII release SHA-256 mismatch\n' >&2; false; fi
+d=$(mktemp -d) && curl -fLsS --proto '=https' --proto-redir '=https' 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.4/ameii-device-setup.zip' -o "$d/setup.zip" && hash=$(openssl dgst -sha256 "$d/setup.zip" | awk '{print $NF}') && if [ "$hash" = 'ae22366b8a828875962ab7f5cc0d0648c7dba8dad3af8e3a73be5fe432073d83' ]; then unzip -q "$d/setup.zip" -d "$d" && case "$(uname -s)" in Darwin) sudo /bin/bash "$d/scripts/macos.sh" install ;; Linux) sudo /bin/bash "$d/scripts/linux.sh" install ;; *) printf 'Unsupported operating system\n' >&2; false ;; esac; else printf 'AMEII release SHA-256 mismatch\n' >&2; false; fi
 ```
 
 ### Gitee 备用下载
@@ -94,7 +109,9 @@ d=$(mktemp -d) && git clone --no-checkout https://gitee.com/jerrycaocao/AMEII_DE
 | macOS | `bash scripts/macos.sh check` | `sudo bash scripts/macos.sh uninstall` |
 | Linux | `bash scripts/linux.sh check` | `sudo bash scripts/linux.sh uninstall` |
 
-检查会直查校园 DNS、检查系统解析结果，再通过系统信任链访问 Keycloak Discovery。`dns-probe-7f39a.ameii.com`、`auth.ameii.com` 和 `wiki.ameii.com` 都应返回 `172.25.56.83`，OIDC issuer 应为 `https://auth.ameii.com/realms/ameii_user`。有自定义证书存储的浏览器须另外验证 HTTPS。
+仓库版 `check` 只通过系统解析和证书信任链访问一次 https://wiki.ameii.com/，允许命中 Hosts，不再直查 DNS 或请求 Keycloak。2xx 表示可访问，常见 HTTP 跳转会单独提示，不继续跟随。Wiki 可访问不能证明其他域名的 DNS 分流正常。
+
+`install` 在本地复查通过后访问 Wiki。访问失败会显示警告并保留配置，可稍后运行 `check` 重试。单独的 `check` 失败会返回非零退出码。`dns`、`cert`、`hosts` 和 `setup-local` 只检查本地配置。
 
 静态 DNS 规则会跨网络保留。离开校园网后，如果校园 DNS 不可达，公网的 `ameii.com` 子域也可能解析失败。可以先执行 `uninstall`，回到校园网再执行 `install`。手工添加的 hosts 记录会保留。
 
@@ -102,11 +119,11 @@ d=$(mktemp -d) && git clone --no-checkout https://gitee.com/jerrycaocao/AMEII_DE
 
 若系统钥匙串需要管理员授权，请在目标 Mac 的图形会话中完成。先用 `shasum -a 256 certs/ameii-root.crt` 核对下方的证书文件校验值。用「钥匙串访问」打开「系统」钥匙串，导入该证书。若同一个指纹的证书已存在，可以直接打开它。展开「信任」，将「安全套接字层 (SSL)」设为「始终信任」，关闭窗口时完成管理员确认。其他信任用途保留默认设置。 [Apple 导入证书](https://support.apple.com/en-mide/guide/keychain-access/kyca2431/mac) · [Apple 信任设置](https://support.apple.com/en-euro/guide/keychain-access/kyca11871/mac)
 
-用 `/usr/bin/curl -q -fsS --noproxy '*' https://auth.ameii.com/realms/ameii_user/.well-known/openid-configuration` 验证系统证书信任。若需要区分钥匙串和服务端认证问题，可以在该命令中添加 `--cacert certs/ameii-root.crt` 重试。该参数只为本次请求指定信任 CA，继续校验证书链和主机名。手动导入的证书由钥匙串访问维护。
+用 `/usr/bin/curl -q -fsS --noproxy '*' https://wiki.ameii.com/` 验证系统证书信任。若需要区分钥匙串和服务端认证问题，可以在该命令中添加 `--cacert certs/ameii-root.crt` 重试。该参数只为本次请求指定信任 CA，继续校验证书链和主机名。手动导入的证书由钥匙串访问维护。
 
 ## Ubuntu 22.04 服务器使用 resolvconf
 
-这一节适用于 `readlink -f /etc/resolv.conf` 返回 `/run/resolvconf/resolv.conf` 的主机。先确认 `dig @172.25.56.83 dns-probe-7f39a.ameii.com A +short` 返回 `172.25.56.83`，并用 `ss -lntup '( sport = :53 )'` 确认本机 `127.0.0.1:53` 未被占用。监听在 `127.0.0.53:53` 的 systemd-resolved 可以并存。如果系统已有独立的 dnsmasq 服务且已绑定本地回环地址，跳过下面的服务安装。
+这一节适用于 `readlink -f /etc/resolv.conf` 返回 `/run/resolvconf/resolv.conf` 的主机。先用 `ss -lntup '( sport = :53 )'` 确认本机 `127.0.0.1:53` 未被占用。监听在 `127.0.0.53:53` 的 systemd-resolved 可以并存。如果系统已有独立的 dnsmasq 服务且已绑定本地回环地址，跳过下面的服务安装。
 
 首次部署独立 dnsmasq 时，先限制它只在本机接收请求，再安装 Ubuntu 的 `dnsmasq` 软件包。包自带 `resolvconf` 更新钩子，可把现有解析器用作默认上游。
 
@@ -132,6 +149,8 @@ sudo apt install dnsmasq
 
 ## 维护与发布
 
+更新 Agent 使用的版本时，同步修改指南中的提交号、下载地址和预期 Hosts 映射。
+
 在仓库根目录运行 `python3 tools/build_release.py`（Windows 可用 `python`）。脚本生成 `dist/ameii-device-setup.zip` 并打印 SHA-256。每次更新脚本或证书时，使用新版本号生成并上传发布包，同时更新上面的安装地址、SHA-256 和协会独立发布渠道。将 ZIP 作为 GitHub Release 附件上传。
 
-建议在发布前启用仓库的 [Release immutability](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)，并将生成的 ZIP 附加到 `v0.1.3` 的 Release。附件发布后，上面的一行安装命令才可下载。
+建议在发布前启用仓库的 [Release immutability](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)，并将生成的 ZIP 附加到 `v0.1.4` 的 Release。附件发布后，上面的一行安装命令才可下载。
