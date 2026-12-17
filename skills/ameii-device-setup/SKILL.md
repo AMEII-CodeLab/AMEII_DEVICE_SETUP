@@ -35,6 +35,14 @@ git rev-parse HEAD
 
 ## 按系统执行一次
 
+**Windows 必须使用管理员 PowerShell。** 记录下载目录的绝对路径，在准备执行配置的 PowerShell 中先检查当前进程权限。
+
+```powershell
+([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+```
+
+只有返回 `True` 才能执行配置。若返回 `False`，在下载目录运行 `Start-Process powershell.exe -Verb RunAs -WorkingDirectory (Get-Location).Path`，由用户确认 UAC。在新窗口复查权限和工作目录，确保仍是同一 Windows 账号。原窗口没有提权。若无法控制新窗口，向用户提供下表中的 Windows 命令，请其在管理员窗口执行并反馈结果。
+
 在下载目录中只运行对应的一条命令。使用 `setup-local` 保留本地配置检查，跳过 DNS 探测和 Keycloak 请求。不要追加 `install` 或 `check`。
 
 | 系统 | 命令 | 配置范围 |
