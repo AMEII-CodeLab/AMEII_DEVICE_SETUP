@@ -51,7 +51,7 @@ Windows 请使用当前账号的管理员 PowerShell，macOS 和 Linux 请使用
 
 ## Hosts 配置
 
-仓库版 `install` 读取仓库根目录的 `hosts`，将 `wiki.ameii.com`、`auth.ameii.com`、`git.ameii.com`、`compute.ameii.com`、`cloud.ameii.com`、`biomedai.ameii.com` 和 `medibridge.ameii.com` 固定解析到 `172.25.56.83`。这些记录优先于 DNS。
+仓库版 `install` 读取仓库根目录的 `hosts`，将 `wiki.ameii.com`、`auth.ameii.com`、`git.ameii.com`、`compute.ameii.com`、`cloud.ameii.com`、`biomedai.ameii.com`、`medibridge.ameii.com`、`notebook.ameii.com` 和 `education.ameii.com` 固定解析到 `172.25.56.83`。这些记录优先于 DNS。
 
 在仓库根目录或新版解压目录中，使用管理员 PowerShell 运行 `.\scripts\windows.ps1 install`，或在终端运行 `sudo bash scripts/macos.sh install`、`sudo bash scripts/linux.sh install`。
 
