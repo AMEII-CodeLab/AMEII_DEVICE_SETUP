@@ -59,7 +59,7 @@ Windows 请使用当前账号的管理员 PowerShell，macOS 和 Linux 请使用
 
 ## 一行安装
 
-GitHub `v0.1.4` 包含四条 Hosts 映射，安装后仅访问 Wiki。以下命令直接执行全量安装。如需交互菜单，请按上文无参数启动。若校验失败，请停止安装并核对版本。
+GitHub `v0.1.5` 包含九条 Hosts 映射，安装后仅访问 Wiki。以下命令直接执行全量安装。如需交互菜单，请按上文无参数启动。若校验失败，请停止安装并核对版本。
 
 > [Gitee 备用命令](#gitee-备用下载) 仍使用 v0.1.2，缺少 Git 和 Compute 映射及 Windows HTTPS 修复。该版会执行 DNS 探测和 Keycloak 校验，Unix 脚本还需要 `dig`。
 
@@ -70,7 +70,7 @@ GitHub `v0.1.4` 包含四条 Hosts 映射，安装后仅访问 Wiki。以下命�
 **Windows 管理员 PowerShell**
 
 ```powershell
-$ErrorActionPreference='Stop'; $d=Join-Path ([IO.Path]::GetTempPath()) ('ameii-setup-'+[guid]::NewGuid()); New-Item -ItemType Directory -Path $d | Out-Null; $z=Join-Path $d 'setup.zip'; Invoke-WebRequest -UseBasicParsing 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.4/ameii-device-setup.zip' -OutFile $z; if ((Get-FileHash -Algorithm SHA256 -LiteralPath $z).Hash -ne 'ae22366b8a828875962ab7f5cc0d0648c7dba8dad3af8e3a73be5fe432073d83') { throw 'AMEII release SHA-256 mismatch' }; Expand-Archive -LiteralPath $z -DestinationPath $d; powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $d 'scripts\windows.ps1') install; if ($LASTEXITCODE -ne 0) { throw 'AMEII setup failed' }
+$ErrorActionPreference='Stop'; $d=Join-Path ([IO.Path]::GetTempPath()) ('ameii-setup-'+[guid]::NewGuid()); New-Item -ItemType Directory -Path $d | Out-Null; $z=Join-Path $d 'setup.zip'; Invoke-WebRequest -UseBasicParsing 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.5/ameii-device-setup.zip' -OutFile $z; if ((Get-FileHash -Algorithm SHA256 -LiteralPath $z).Hash -ne 'ef9c0c367341a944f8eb0976d0817d2d2f6b98c75fb27b529fae95342a6c2821') { throw 'AMEII release SHA-256 mismatch' }; Expand-Archive -LiteralPath $z -DestinationPath $d; powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $d 'scripts\windows.ps1') install; if ($LASTEXITCODE -ne 0) { throw 'AMEII setup failed' }
 ```
 
 Windows 安装命令的执行策略参数只作用于启动已校验脚本的子进程。设备由组织管理时，仍需遵守生效的组策略。
@@ -78,7 +78,7 @@ Windows 安装命令的执行策略参数只作用于启动已校验脚本的子
 **macOS 或 Linux 终端**
 
 ```bash
-d=$(mktemp -d) && curl -fLsS --proto '=https' --proto-redir '=https' 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.4/ameii-device-setup.zip' -o "$d/setup.zip" && hash=$(openssl dgst -sha256 "$d/setup.zip" | awk '{print $NF}') && if [ "$hash" = 'ae22366b8a828875962ab7f5cc0d0648c7dba8dad3af8e3a73be5fe432073d83' ]; then unzip -q "$d/setup.zip" -d "$d" && case "$(uname -s)" in Darwin) sudo /bin/bash "$d/scripts/macos.sh" install ;; Linux) sudo /bin/bash "$d/scripts/linux.sh" install ;; *) printf 'Unsupported operating system\n' >&2; false ;; esac; else printf 'AMEII release SHA-256 mismatch\n' >&2; false; fi
+d=$(mktemp -d) && curl -fLsS --proto '=https' --proto-redir '=https' 'https://github.com/AMEII-CodeLab/AMEII_DEVICE_SETUP/releases/download/v0.1.5/ameii-device-setup.zip' -o "$d/setup.zip" && hash=$(openssl dgst -sha256 "$d/setup.zip" | awk '{print $NF}') && if [ "$hash" = 'ef9c0c367341a944f8eb0976d0817d2d2f6b98c75fb27b529fae95342a6c2821' ]; then unzip -q "$d/setup.zip" -d "$d" && case "$(uname -s)" in Darwin) sudo /bin/bash "$d/scripts/macos.sh" install ;; Linux) sudo /bin/bash "$d/scripts/linux.sh" install ;; *) printf 'Unsupported operating system\n' >&2; false ;; esac; else printf 'AMEII release SHA-256 mismatch\n' >&2; false; fi
 ```
 
 ### Gitee 备用下载
@@ -153,4 +153,4 @@ sudo apt install dnsmasq
 
 在仓库根目录运行 `python3 tools/build_release.py`（Windows 可用 `python`）。脚本生成 `dist/ameii-device-setup.zip` 并打印 SHA-256。每次更新脚本或证书时，使用新版本号生成并上传发布包，同时更新上面的安装地址、SHA-256 和协会独立发布渠道。将 ZIP 作为 GitHub Release 附件上传。
 
-建议在发布前启用仓库的 [Release immutability](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)，并将生成的 ZIP 附加到 `v0.1.4` 的 Release。附件发布后，上面的一行安装命令才可下载。
+建议在发布前启用仓库的 [Release immutability](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)，并将生成的 ZIP 附加到 `v0.1.5` 的 Release。附件发布后，上面的一行安装命令才可下载。
